@@ -24,9 +24,20 @@ def flag_moisture(moisture_pct: float | None, benchmark: float = MOISTURE_BENCHM
     return "High" if float(moisture_pct) > benchmark else "Normal"
 
 
-def apply_weight_deduction_pct(weight_kg: float, deduction_pct: float = 1.0) -> float:
-    """Apply percentage deduction (e.g., '1%') as weight rather than price."""
-    return float(weight_kg) * (1.0 - float(deduction_pct) / 100.0)
+def apply_moisture_weight_deduction(
+    gross_weight: float,
+    moisture_pct: float | None,
+    benchmark: float = MOISTURE_BENCHMARK_PCT,
+) -> float:
+    """Apply 1% gross-weight deduction per percentage point above 12% moisture.
+
+    Example: 100 quintals at 14% moisture -> 2% excess -> 98.0 quintals net.
+    Lots at or below 12% receive no excess-moisture deduction.
+    """
+    if moisture_pct is None:
+        return float(gross_weight)
+    excess_pct = max(0.0, float(moisture_pct) - benchmark)
+    return float(gross_weight) * (1.0 - excess_pct / 100.0)
 
 
 def net_buying_rate_excl_commission(rate_per_unit: float, commission_pct: float = 1.0) -> float:
