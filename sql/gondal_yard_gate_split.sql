@@ -1,9 +1,10 @@
-﻿-- Split Gondal yard vs. Factory gate purchases and compare against Gondal APMC benchmarks.
--- Business rule requested by Hetal Patel (Saurashtra Cotton Ginning).
+﻿-- Split Gondal yard vs. Factory gate purchases and map to existing APMC benchmarks:
+--   Gondal Yard / Gondal -> Gondal APMC
+--   Factory Gate         -> Rajkot APMC
+-- Does not depend on row_status or modify the existing data-loading pipeline.
 
 CREATE OR REPLACE VIEW v_gondal_yard_gate_split AS
 SELECT
-    raw_row_id,
     TXN_NO,
     TXN_DATE,
     TYPE,
@@ -24,15 +25,15 @@ SELECT
         ELSE 'Other'
     END AS market_channel,
     CASE
-        WHEN LOWER(TRIM(COALESCE(MARKET, ''))) IN ('gondal yard', 'factory gate', 'gondal')
+        WHEN LOWER(TRIM(COALESCE(MARKET, ''))) IN ('gondal yard', 'gondal')
             THEN 'Gondal APMC'
-        WHEN LOWER(TRIM(COALESCE(MARKET, ''))) LIKE '%rajkot%'
+        WHEN LOWER(TRIM(COALESCE(MARKET, ''))) = 'factory gate'
+            OR LOWER(TRIM(COALESCE(MARKET, ''))) LIKE '%rajkot%'
             THEN 'Rajkot APMC'
         ELSE NULL
     END AS benchmark_market,
     MOISTURE,
     DEDUCTION_KG,
-    row_status,
     SOURCE_FILE,
     SOURCE_MONTH
 FROM raw_client_purchases;
@@ -42,9 +43,6 @@ SELECT
     market_channel,
     benchmark_market,
     COUNT(*) AS total_rows,
-    SUM(CASE WHEN row_status = 'loaded' THEN 1 ELSE 0 END) AS loaded_rows,
-    SUM(CASE WHEN row_status = 'loaded with correction' THEN 1 ELSE 0 END) AS corrected_rows,
-    SUM(CASE WHEN row_status = 'set aside' THEN 1 ELSE 0 END) AS set_aside_rows,
     ROUND(AVG(RATE), 2) AS avg_rate
 FROM v_gondal_yard_gate_split
 GROUP BY market_channel, benchmark_market
