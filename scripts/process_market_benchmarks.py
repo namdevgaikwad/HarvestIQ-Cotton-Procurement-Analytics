@@ -1,4 +1,4 @@
-import json
+﻿import json
 from pathlib import Path
 
 import pandas as pd
@@ -18,6 +18,7 @@ def main():
 
     # 1. Load source data
     df = pd.read_csv(INPUT_FILE)
+    source_records = len(df)
 
     print(f"Source records: {len(df)}")
 
@@ -117,7 +118,7 @@ def main():
 
     # 10. Generate summary
     summary = {
-        "source_records": 300,
+        "source_records": source_records,
         "processed_records": len(df),
         "date_range_start": start_date,
         "date_range_end": end_date,

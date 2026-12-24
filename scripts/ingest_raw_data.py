@@ -59,6 +59,13 @@ def ingest_data():
 
     csv_files = sorted(SOURCE_DIR.glob("*.csv"))
 
+    if len(csv_files) != 12:
+        raise ValueError(
+            f"Expected 12 monthly CSV files, but found {len(csv_files)}"
+        )
+
+    logging.info(f"Verified source files: {len(csv_files)}")
+
     if not csv_files:
         raise FileNotFoundError(
             f"No CSV files found in {SOURCE_DIR}"
@@ -97,7 +104,101 @@ def ingest_data():
         # 5. Validate schema
         if list(df.columns) != EXPECTED_COLUMNS:
             raise ValueError(
-                f"Schema mismatch detected in {file.name}"
+                f"Column order mismatch in {file.name}"
+            )
+
+        logging.info(f"Schema validated: {file.name}")
+
+        validation_results = validate_columns(df, file.name)
+
+        # Collect PAY_DATE validation failures
+
+        pay_date_failed_mask = ~validation_results["PAY_DATE"]
+
+        if pay_date_failed_mask.any():
+
+            pay_date_review_df = df.loc[
+                pay_date_failed_mask
+            ].copy()
+
+            # Add reason for each failed row
+            pay_date_review_df["REVIEW_REASON"] = (
+                "PAY_DATE is invalid or earlier than TXN_DATE"
+            )
+
+            # Add source information
+            pay_date_review_df["SOURCE_FILE"] = file.name
+            pay_date_review_df["SOURCE_MONTH"] = file.stem.replace(
+                "SCGP_kapas_", ""
+            )
+
+            # Remove personal information
+            pay_date_review_df = pay_date_review_df.drop(
+                columns=["PARTY_NAME", "MOBILE"]
+            )
+
+            pay_date_review_reports.append(
+                pay_date_review_df
+            )
+
+            logging.info(
+                f"PAY_DATE failures in {file.name}: "
+                f"{len(pay_date_review_df)}"
+            )
+
+        # Identify duplicate transaction IDs
+        duplicate_mask = df["TXN_NO"].duplicated(keep=False)
+
+        # Identify TEST or DEMO placeholder records
+        test_mask = df["PARTY_NAME"].astype("string").str.contains(
+            r"\b(?:test|demo)\b",
+            case=False,
+            na=False
+        )
+
+        # Select rows that need manual review
+        review_mask = duplicate_mask | test_mask
+
+        if review_mask.any():
+
+            review_df = df.loc[review_mask].copy()
+
+            # Add a clear reason for every flagged row
+            reasons = pd.Series("", index=df.index, dtype="string")
+
+            reasons.loc[duplicate_mask] = (
+                "Repeated TXN_NO within source file"
+            )
+
+            reasons.loc[test_mask] = (
+                reasons.loc[test_mask].apply(
+                    lambda x: (
+                        f"{x}; TEST/DEMO placeholder in PARTY_NAME"
+                        if x else "TEST/DEMO placeholder in PARTY_NAME"
+                    )
+                )
+            )
+
+            review_df["REVIEW_REASON"] = reasons.loc[
+                review_df.index
+            ].values
+
+            # Add source information
+            review_df["SOURCE_FILE"] = file.name
+            review_df["SOURCE_MONTH"] = file.stem.replace(
+                "SCGP_kapas_", ""
+            )
+
+            # Remove personal information from the review report
+            review_df = review_df.drop(
+                columns=["PARTY_NAME", "MOBILE"]
+            )
+
+            review_reports.append(review_df)
+
+            logging.info(
+                f"Rows flagged for review in {file.name}: "
+                f"{len(review_df)}"
             )
 
         # 6. Record row counts
