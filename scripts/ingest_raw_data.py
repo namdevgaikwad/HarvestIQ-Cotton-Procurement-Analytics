@@ -1,6 +1,7 @@
 from pathlib import Path
 import pandas as pd
 import logging
+import hashlib
 
 # --------------------------------------------------
 # CONFIGURATION
@@ -8,11 +9,13 @@ import logging
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-SOURCE_DIR = Path(
-    r"D:\LogicVeda\SCGP_kapas_purchases_Dec25_Nov26"
-)
-
 RAW_DIR = PROJECT_ROOT / "data" / "raw"
+
+SOURCE_DIR = RAW_DIR / "source_monthly"
+
+OUTPUT_FILE = RAW_DIR / "raw_client_purchases.csv"
+LOAD_LOG = RAW_DIR / "load_log.csv"
+CHECKSUM_LOG = RAW_DIR / "checksum_log.csv"
 
 EXPECTED_COLUMNS = [
     "TXN_NO", "TXN_DATE", "TYPE", "PARTY_CODE",
@@ -21,6 +24,19 @@ EXPECTED_COLUMNS = [
     "MARKET", "PAY_DATE", "REMARKS", "MOISTURE",
     "DEDUCTION_KG"
 ]
+
+# --------------------------------------------------
+# CHECKSUM
+# --------------------------------------------------
+
+def calculate_checksum(file_path):
+    sha256 = hashlib.sha256()
+
+    with open(file_path, "rb") as file:
+        for chunk in iter(lambda: file.read(4096), b""):
+            sha256.update(chunk)
+
+    return sha256.hexdigest()
 
 # --------------------------------------------------
 # LOGGING
@@ -35,6 +51,7 @@ logging.basicConfig(
 # INGESTION
 # --------------------------------------------------
 
+
 def ingest_data():
 
     RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -45,10 +62,22 @@ def ingest_data():
         raise FileNotFoundError("No CSV files found.")
 
     all_data = []
+    checksum_records = []
 
+    # Process monthly source files
     for file in csv_files:
 
         logging.info(f"Reading: {file.name}")
+
+        # Calculate SHA-256 checksum
+        checksum = calculate_checksum(file)
+
+        checksum_records.append({
+            "source_file": file.name,
+            "sha256_checksum": checksum
+        })
+
+        logging.info(f"SHA-256: {checksum}")
 
         df = pd.read_csv(file)
 
@@ -77,23 +106,29 @@ def ingest_data():
         ignore_index=True
     )
 
-    # Export raw consolidated data
-    output_file = RAW_DIR / "raw_client_purchases.csv"
-
+    # Export consolidated raw data
     combined_df.to_csv(
-        output_file,
+        OUTPUT_FILE,
+        index=False
+    )
+
+    # Export checksum report
+    checksum_df = pd.DataFrame(checksum_records)
+
+    checksum_file = RAW_DIR / "source_checksums.csv"
+
+    checksum_df.to_csv(
+        checksum_file,
         index=False
     )
 
     # Ingestion summary
-    summary = pd.DataFrame([
-        {
-            "total_source_files": len(csv_files),
-            "total_records": len(combined_df),
-            "total_columns": len(combined_df.columns),
-            "output_file": str(output_file)
-        }
-    ])
+    summary = pd.DataFrame([{
+        "total_source_files": len(csv_files),
+        "total_records": len(combined_df),
+        "total_columns": len(combined_df.columns),
+        "output_file": str(OUTPUT_FILE)
+    }])
 
     summary_file = RAW_DIR / "ingestion_summary.csv"
 
@@ -106,7 +141,8 @@ def ingest_data():
     logging.info("INGESTION COMPLETED")
     logging.info(f"Total files: {len(csv_files)}")
     logging.info(f"Total records: {len(combined_df)}")
-    logging.info(f"Output: {output_file}")
+    logging.info(f"Checksum report: {checksum_file}")
+    logging.info(f"Output: {OUTPUT_FILE}")
     logging.info("=" * 50)
 
 
