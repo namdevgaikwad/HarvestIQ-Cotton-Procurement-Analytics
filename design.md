@@ -646,4 +646,13 @@ All client-requested changes must be documented with their expected impact, effo
 | D04 | 18 Dec 2026 | Benchmark APMC mapping | Use **Gondal APMC** for purchases at the **Gondal yard**, and **Rajkot APMC** for **gate purchases**. | Hetal Patel | D05 | 20 Dec 2026 | Quantity Unit Standard & Anonymization | Standard clean unit: `quintal` (`1 man = 20 kg = 0.2 quintal`, `1 kg = 0.01 quintal`, `1 quintal = 100 kg`). Other source units (`Man`, `Kg`, `Qtl`) map to `quintal`; farmer IDs use `F001+` codes with no PII in logs/repo. | Kunal Tiwari |
 ---
 
+## 13. Client Measures Implementation Mapping (Week 3)
+
+| Measure / Requirement | SQL File | Output Table(s) / Column(s) | Notes |
+|---|---|---|---|
+| Moisture-adjusted pricing & deduction check (R12, R16–R17) | `sql/client_measures.sql` | `measure_r12_moisture_adjusted` (`deduction_variance_kg`) | Follows D01 (12% basis & `moisture_assumed_high`), D03, and D05 |
+| Market price gap & total cost vs benchmark (R13) | `sql/client_measures.sql` | `measure_r13_rajkot_gap`, `measure_r13_weekly_summary` | Uses D04 location-to-APMC mapping (Gondal Yard vs Gate) |
+| Payment delays (R14) | `sql/client_measures.sql` | `measure_r14_payment_delays` | Excludes missing `PAY_DATE` rows from delay math |
+| Volume by week & village (R15) | `sql/client_measures.sql` | `measure_r15_volume_week_village` | Masked farmer/party codes only |
+
 **End of Document**
