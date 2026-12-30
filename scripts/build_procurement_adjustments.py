@@ -2,6 +2,7 @@ import json
 import re
 from pathlib import Path
 
+from duckdb import df
 import pandas as pd
 
 
@@ -86,9 +87,26 @@ def main():
     )
 
     df["FLAG_INVALID_MOISTURE"] = (
-        df["MOISTURE"].notna()
-        & df["MOISTURE_STANDARDIZED"].isna()
+    df["MOISTURE"].notna()
+    & df["MOISTURE"].astype("string").str.strip().ne("")
+    & df["MOISTURE_STANDARDIZED"].isna()
     )
+
+# Calculate expected moisture deduction
+# 1% deduction for every complete percentage point above 8%
+
+    excess_moisture = (
+    df["MOISTURE_STANDARDIZED"] - 8
+).clip(lower=0).floordiv(1)
+
+    df["EXPECTED_DEDUCTION_KG"] = (
+    df["GROSS_QTY_KG"] * excess_moisture / 100
+)
+
+    df["FLAG_MOISTURE_REVIEW"] = (
+    df["FLAG_MISSING_MOISTURE"]
+    | df["FLAG_INVALID_MOISTURE"]
+)
 
     # Convert recorded deductions
     results = df.apply(
@@ -106,12 +124,23 @@ def main():
     df["DEDUCTION_SOURCE_TYPE"] = [
         result[1] for result in results
     ]
+    # Compare recorded and expected deductions
+
+    df["DEDUCTION_VARIANCE_KG"] = (
+    df["DEDUCTION_RECORDED_KG"]
+    - df["EXPECTED_DEDUCTION_KG"]
+    )
 
     # Net quantity only when deduction is available and valid
     df["NET_QTY_KG"] = (
         df["GROSS_QTY_KG"] - df["DEDUCTION_RECORDED_KG"]
     )
+# Calculate expected net procurement quantity
 
+    df["NET_QTY_EXPECTED_KG"] = (
+    df["GROSS_QTY_KG"]
+    - df["EXPECTED_DEDUCTION_KG"]
+)
     df["FLAG_MISSING_DEDUCTION"] = (
         df["DEDUCTION_SOURCE_TYPE"] == "MISSING"
     )

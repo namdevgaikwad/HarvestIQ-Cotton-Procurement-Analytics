@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from duckdb import df
 import pandas as pd
 
 
@@ -33,7 +34,18 @@ def main():
 
     # Keep procurement transactions only
     procurement = df[
-        df["TYPE"].isin(PROCUREMENT_TYPES)
+    df["TYPE"].isin(PROCUREMENT_TYPES)
+    ].copy()
+
+    # Exclude identified TEST/DEMO placeholder records
+    placeholder_count = int(
+    procurement["FLAG_PLACEHOLDER_PARTY"]
+    .fillna(False)
+    .sum()
+    )
+
+    procurement = procurement[
+    ~procurement["FLAG_PLACEHOLDER_PARTY"].fillna(False)
     ].copy()
 
     # Preserve original values
@@ -107,9 +119,11 @@ def main():
         "excluded_records": original_count - len(procurement),
         "quantity_unit": "Quintal",
         "rate_unit": "INR per Quintal",
+        "placeholder_records_excluded": placeholder_count,
         "rate_conversion_rule": {
             "below_3000": "Multiply by 5",
             "3000_or_above": "Keep unchanged"
+            
         },
         "invalid_unit_records": int(
             procurement["FLAG_INVALID_UNIT"].sum()
