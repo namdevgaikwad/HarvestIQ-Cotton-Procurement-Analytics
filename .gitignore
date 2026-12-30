@@ -36,3 +36,6 @@ reports/*
 # IDE
 .vscode/
 .idea/
+
+# Local project reference
+project_structure.txt
